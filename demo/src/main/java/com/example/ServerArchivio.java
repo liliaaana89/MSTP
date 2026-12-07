@@ -3,6 +3,7 @@ package com.example;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 
 public class ServerArchivio {
 
@@ -129,38 +130,30 @@ public class ServerArchivio {
                 return;
             }
 
-            // APERTURA E INVIO DEL CONTENUTO
-            boolean statoInviato = false;
+            //
+            //TAPPA 04- LETTURA DEL FILE IN MEMORIA:
+            byte[] dati;
 
-            try (BufferedReader lettoreFile = new BufferedReader(
-                new InputStreamReader(
-                    new FileInputStream(file),
-                    StandardCharsets.UTF_8
-                )
-            )) {
+            try {
+                dati = Files.readAllBytes(file.toPath());
 
-                // INVIO DELLO STATO E DELL'INTESTAZIONE
-                out.println("OK FILE");
-                out.println("Content-Type: " + tipo);
-                out.println();
-
-                statoInviato = true;
-
-                // INVIO DELLE RIGHE DEL FILE
-                String riga;
-
-                while ((riga = lettoreFile.readLine()) != null) {
-                    out.println(riga);
-                }
-
-            } catch (IOException e) {
-
-                if (!statoInviato) {
-                    rispostaErrore(out, "ERR READ");
-                } else {
-                    System.out.println("Errore lettura: " + e.getMessage());
-                }
+            } catch (Exception e) {
+                rispostaErrore(out, "ERR READ");
+                return;
             }
+
+            //CONVERSIONE DEI BYTE IN TESTO:
+            String contenuto = new String(dati, StandardCharsets.UTF_8);
+
+            //INVIO DELLO STATO E DELLE INTESTAZIONI:
+            out.println("OK FILE");
+            out.println("Content-Type: " + tipo);
+            out.println("Content-Length: " + dati.length);
+            out.println();
+
+            //INVIO DEL CONTENUTO
+            out.println(contenuto);
+            out.flush();
 
         } finally {
 
