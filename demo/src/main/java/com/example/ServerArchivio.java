@@ -72,7 +72,7 @@ public class ServerArchivio {
 
             // CONTROLLO DELLA SINTASSI
             if (richiesta.isEmpty()) {
-                rispostaErrore(out, "ERR SYNTAX");
+                inviaRisposta(out, 400, "Bad Request","text/plain; charset=utf-8","Richiesta vuota.");
                 return;
             }
 
@@ -81,12 +81,12 @@ public class ServerArchivio {
 
             // CONTROLLO DEL COMANDO
             if (!comando.equals("LEGGI")) {
-                rispostaErrore(out, "ERR UNKNOWNCMD");
+                inviaRisposta(out, 501, "Not Implemented","text/plain; charset=utf-8","Comando non supportato.");
                 return;
             }
 
             if (parti.length != 2) {
-                rispostaErrore(out, "ERR SYNTAX");
+                 inviaRisposta(out, 400, "Bad Request","text/plain; charset=utf-8","Sintassi corretta: LEGGI nomefile");
                 return;
             }
 
@@ -97,7 +97,7 @@ public class ServerArchivio {
                 nomeFile.contains("/") ||
                 nomeFile.contains("\\")) {
 
-                rispostaErrore(out, "ERR SYNTAX");
+                inviaRisposta(out, 400, "Bad Request","text/plain; charset=utf-8","Nome del file non valido.");
                 return;
             }
 
@@ -126,7 +126,7 @@ public class ServerArchivio {
 
             // CONTROLLO DELLA PRESENZA DEL FILE
             if (file == null) {
-                rispostaErrore(out, "ERR NOTFOUND");
+                 inviaRisposta(out, 404, "Not Found","text/plain; charset=utf-8","Il file \"" + nomeFile + "\" non esiste.");
                 return;
             }
 
@@ -137,23 +137,18 @@ public class ServerArchivio {
             try {
                 dati = Files.readAllBytes(file.toPath());
 
-            } catch (Exception e) {
-                rispostaErrore(out, "ERR READ");
+            } catch (IOException e) {
+                //METODO INVIARISPOSTA
+                inviaRisposta(out, 500, "Internal Server Error", "text/plain; charset=utf-8", "Errore durante la lettura del file.");
                 return;
             }
 
             //CONVERSIONE DEI BYTE IN TESTO:
             String contenuto = new String(dati, StandardCharsets.UTF_8);
 
-            //INVIO DELLO STATO E DELLE INTESTAZIONI:
-            out.println("OK FILE");
-            out.println("Content-Type: " + tipo);
-            out.println("Content-Length: " + dati.length);
-            out.println();
-
-            //INVIO DEL CONTENUTO
-            out.println(contenuto);
-            out.flush();
+            //INVIO DELLA RISPOSTA CORRETTA:
+            inviaRisposta(out, 200, "OK", tipo, contenuto);
+            
 
         } finally {
 
@@ -162,10 +157,26 @@ public class ServerArchivio {
         }
     }
 
-    // GESTIONE DELLE RISPOSTE DI ERRORE
-    public static void rispostaErrore(PrintWriter out, String errore) {
+    //INVIO DELLA RISPOSTA COMPLETA
+    public static void inviaRisposta(
+        PrintWriter out,
+        int codice,
+        String frase,
+        String tipo, 
+        String contenuto
+    ) {
 
-        out.println(errore);
+        //CALCOLO DELLA LUNG. IN BYTE
+        byte[] dati = contenuto.getBytes(StandardCharsets.UTF_8);
+
+        //INVIO DELLO STATO E DELLE INTESTAZIONI
+        out.println(codice + " " + frase);
+        out.println("Content-Type: " + tipo);
+        out.println("Content-Lenght " + dati.length);
         out.println();
+
+        //INVIO DEL CONTENUTO
+        out.print(contenuto);
+        out.flush();
     }
 }
