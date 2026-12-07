@@ -7,6 +7,9 @@ import java.nio.file.Files;
 
 public class ServerArchivio {
 
+    //VERSIONE DEL PROTOCOLLO
+    private static final String VERSIONE = "ARCH/1.0";
+
     // ESTENSIONI E TIPI MIME
     private static final String[][] TIPI = {
         {"txt", "text/plain; charset=utf-8"},
@@ -70,14 +73,35 @@ public class ServerArchivio {
 
             richiesta = richiesta.trim();
 
-            // CONTROLLO DELLA SINTASSI
-            if (richiesta.isEmpty()) {
-                inviaRisposta(out, 400, "Bad Request","text/plain; charset=utf-8","Richiesta vuota.");
+            String[] parti = richiesta.split("\\s+");
+
+            //TAPPA 6: CONTROLLO DEL NUMERO DI PARTI
+            if (parti.length != 3) {
+                inviaRisposta(out, 400, "Bad Request","text/plain; charset=utf-8","Sintassi corretta: LEGGI /nomefile ARCH/1.0");
                 return;
             }
 
-            String[] parti = richiesta.split("\\s+");
             String comando = parti[0];
+            String risorsa = parti[1];
+            String versione = parti[2];
+
+            //CONTROLLO DELLA RISORSA
+            if (!risorsa.startsWith("/")) {
+                inviaRisposta(out, 400,"Bad Request","text/plain; charset=utf-8","La risorsa deve iniziare con /.");
+                return;
+            }
+
+            //CONTROLLO DEL FORMATO DELLA VERSIONE
+            if(!versione.startsWith("ARCH/")){
+                inviaRisposta(out, 400, "Bad Request","text/plain; charset=utf-8","Formato della versione non valido");
+                return;
+            }
+
+             //CONTROLLO DELLA VERSIONE SUPPORTATA
+             if(!versione.equals(VERSIONE)) {
+                inviaRisposta(out, 505,"Version Not Supported","text/plain; charset=utf-8","Versione del protocollo non supportata.");
+                return;
+             }
 
             // CONTROLLO DEL COMANDO
             if (!comando.equals("LEGGI")) {
@@ -85,19 +109,18 @@ public class ServerArchivio {
                 return;
             }
 
-            if (parti.length != 2) {
-                 inviaRisposta(out, 400, "Bad Request","text/plain; charset=utf-8","Sintassi corretta: LEGGI nomefile");
-                return;
-            }
+            //ELIMINAZIONE DELLA / INIZIALE
+            String nomeFile = risorsa.substring(1);
 
-            // CONTROLLO DEL NOME SENZA ESTENSIONE
-            String nomeFile = parti[1];
-
-            if (nomeFile.contains(".") ||
+           // CONTROLLO DEL NOME DEL FILE
+            if (nomeFile.isEmpty() ||
+                nomeFile.contains(".") ||
                 nomeFile.contains("/") ||
                 nomeFile.contains("\\")) {
 
-                inviaRisposta(out, 400, "Bad Request","text/plain; charset=utf-8","Nome del file non valido.");
+                inviaRisposta(out, 400, "Bad Request",
+                    "text/plain; charset=utf-8",
+                    "Nome del file non valido.");
                 return;
             }
 
@@ -130,8 +153,7 @@ public class ServerArchivio {
                 return;
             }
 
-            //
-            //TAPPA 04- LETTURA DEL FILE IN MEMORIA:
+            // LETTURA DEL FILE IN MEMORIA:
             byte[] dati;
 
             try {
@@ -170,7 +192,7 @@ public class ServerArchivio {
         byte[] dati = contenuto.getBytes(StandardCharsets.UTF_8);
 
         //INVIO DELLO STATO E DELLE INTESTAZIONI
-        out.println(codice + " " + frase);
+        out.println(VERSIONE + " " + codice + " " + frase);
         out.println("Content-Type: " + tipo);
         out.println("Content-Lenght " + dati.length);
         out.println();
