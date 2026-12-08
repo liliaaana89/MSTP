@@ -4,6 +4,8 @@ import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.HashMap;
+import java.util.Locale;
 
 public class ServerArchivio {
 
@@ -71,13 +73,48 @@ public class ServerArchivio {
 
             System.out.println(richiesta);
 
-            richiesta = richiesta.trim();
 
+            //TAPPA 7: LETTURA DELLE INTESTAZIONI
+            HashMap<String, String> intestazioni = new HashMap<>();
+
+            String riga;
+            boolean erroreIntestazioni = false;
+
+            while (true) {
+                riga = in.readLine();
+
+                if (riga == null) {
+                    return;
+                }
+
+                System.out.println(riga);
+
+                if(riga.isEmpty()){
+                    break;
+                }
+
+                int posizione = riga.indexOf(":");
+
+                if(posizione == -1) {
+                    erroreIntestazioni = true;
+                    continue;
+                }
+
+                String nome = riga.substring(0, posizione).toLowerCase(Locale.ROOT);
+
+                String valore = riga.substring(posizione + 1).trim();
+
+                intestazioni.put(nome, valore);
+            }
+
+            richiesta = richiesta.trim();
             String[] parti = richiesta.split("\\s+");
 
-            //TAPPA 6: CONTROLLO DEL NUMERO DI PARTI
+            // CONTROLLO DEL NUMERO DI PARTI
             if (parti.length != 3) {
-                inviaRisposta(out, 400, "Bad Request","text/plain; charset=utf-8","Sintassi corretta: LEGGI /nomefile ARCH/1.0");
+                inviaRisposta(out, 400, "Bad Request",
+                    "text/plain; charset=utf-8",
+                    "Sintassi corretta: LEGGI /nomefile ARCH/1.0");
                 return;
             }
 
@@ -85,34 +122,50 @@ public class ServerArchivio {
             String risorsa = parti[1];
             String versione = parti[2];
 
-            //CONTROLLO DELLA RISORSA
+            // CONTROLLO DELLA RISORSA
             if (!risorsa.startsWith("/")) {
-                inviaRisposta(out, 400,"Bad Request","text/plain; charset=utf-8","La risorsa deve iniziare con /.");
+                inviaRisposta(out, 400, "Bad Request",
+                    "text/plain; charset=utf-8",
+                    "La risorsa deve iniziare con /.");
                 return;
             }
 
-            //CONTROLLO DEL FORMATO DELLA VERSIONE
-            if(!versione.startsWith("ARCH/")){
-                inviaRisposta(out, 400, "Bad Request","text/plain; charset=utf-8","Formato della versione non valido");
+            // CONTROLLO DEL FORMATO DELLA VERSIONE
+            if (!versione.startsWith("ARCH/")) {
+                inviaRisposta(out, 400, "Bad Request",
+                    "text/plain; charset=utf-8",
+                    "Formato della versione non valido.");
                 return;
             }
 
-             //CONTROLLO DELLA VERSIONE SUPPORTATA
-             if(!versione.equals(VERSIONE)) {
-                inviaRisposta(out, 505,"Version Not Supported","text/plain; charset=utf-8","Versione del protocollo non supportata.");
+            // CONTROLLO DELLA VERSIONE SUPPORTATA
+            if (!versione.equals(VERSIONE)) {
+                inviaRisposta(out, 505, "Version Not Supported",
+                    "text/plain; charset=utf-8",
+                    "Versione del protocollo non supportata.");
                 return;
-             }
+            }
 
             // CONTROLLO DEL COMANDO
             if (!comando.equals("LEGGI")) {
-                inviaRisposta(out, 501, "Not Implemented","text/plain; charset=utf-8","Comando non supportato.");
+                inviaRisposta(out, 501, "Not Implemented",
+                    "text/plain; charset=utf-8",
+                    "Comando non supportato.");
                 return;
             }
 
-            //ELIMINAZIONE DELLA / INIZIALE
+            // CONTROLLO DELLE INTESTAZIONI
+            if (erroreIntestazioni) {
+                inviaRisposta(out, 400, "Bad Request",
+                    "text/plain; charset=utf-8",
+                    "Intestazione non valida.");
+                return;
+            }
+
+            // RIMOZIONE DELLA / INIZIALE
             String nomeFile = risorsa.substring(1);
 
-           // CONTROLLO DEL NOME DEL FILE
+            // CONTROLLO DEL NOME DEL FILE
             if (nomeFile.isEmpty() ||
                 nomeFile.contains(".") ||
                 nomeFile.contains("/") ||
@@ -124,53 +177,140 @@ public class ServerArchivio {
                 return;
             }
 
-            // RICERCA DEL FILE E DEL TIPO MIME
+            // GESTIONE USER-AGENT
+            String userAgent = intestazioni.get("user-agent");
+
+            if (userAgent != null) {
+                System.out.println("User-Agent: " + userAgent);
+            }
+
+            // GESTIONE ACCEPT
+            String accept = intestazioni.get("accept");
+
+            boolean qualsiasiTipo = accept == null;
+
+            if (accept != null) {
+
+                String[] preferenze = accept.split(",");
+
+                for (String preferenza : preferenze) {
+
+                    String mime = preferenza.split(";", 2)[0].trim();
+
+                    if (mime.equals("*/*")) {
+                        qualsiasiTipo = true;
+                        break;
+                    }
+                }
+            }
+
+            // RICERCA DEL FILE
             File cartella = new File("demo/documenti");
 
             File file = null;
             String tipo = "";
 
+            boolean fileEsistente = false;
+
+            // CONTROLLO DELL'ESISTENZA DELLA RISORSA
             for (String[] elemento : TIPI) {
 
-                String estensione = elemento[0];
-                String tipoMime = elemento[1];
-
                 File trovato = new File(
-                    cartella, nomeFile + "." + estensione
+                    cartella, nomeFile + "." + elemento[0]
                 );
 
                 if (trovato.isFile()) {
-
-                    file = trovato;
-                    tipo = tipoMime;
+                    fileEsistente = true;
                     break;
                 }
             }
 
-            // CONTROLLO DELLA PRESENZA DEL FILE
-            if (file == null) {
-                 inviaRisposta(out, 404, "Not Found","text/plain; charset=utf-8","Il file \"" + nomeFile + "\" non esiste.");
+            if (!fileEsistente) {
+                inviaRisposta(out, 404, "Not Found",
+                    "text/plain; charset=utf-8",
+                    "Il file \"" + nomeFile + "\" non esiste.");
                 return;
             }
 
-            // LETTURA DEL FILE IN MEMORIA:
+            // RICERCA NELL'ORDINE DEL SERVER
+            if (qualsiasiTipo) {
+
+                for (String[] elemento : TIPI) {
+
+                    File trovato = new File(
+                        cartella, nomeFile + "." + elemento[0]
+                    );
+
+                    if (trovato.isFile()) {
+                        file = trovato;
+                        tipo = elemento[1];
+                        break;
+                    }
+                }
+
+            } else {
+
+                // RICERCA NELL'ORDINE PREFERITO DAL CLIENT
+                String[] preferenze = accept.split(",");
+
+                for (String preferenza : preferenze) {
+
+                    String mimeRichiesto =
+                        preferenza.split(";", 2)[0].trim();
+
+                    for (String[] elemento : TIPI) {
+
+                        String mimeDisponibile =
+                            elemento[1].split(";", 2)[0].trim();
+
+                        if (mimeRichiesto.equalsIgnoreCase(mimeDisponibile)) {
+
+                            File trovato = new File(
+                                cartella, nomeFile + "." + elemento[0]
+                            );
+
+                            if (trovato.isFile()) {
+                                file = trovato;
+                                tipo = elemento[1];
+                                break;
+                            }
+                        }
+                    }
+
+                    if (file != null) {
+                        break;
+                    }
+                }
+            }
+
+            // NESSUN FORMATO ACCETTABILE
+            if (file == null) {
+                inviaRisposta(out, 406, "Not Acceptable",
+                    "text/plain; charset=utf-8",
+                    "Nessun formato richiesto disponibile.");
+                return;
+            }
+
+            // LETTURA DEL FILE IN MEMORIA
             byte[] dati;
 
             try {
                 dati = Files.readAllBytes(file.toPath());
 
             } catch (IOException e) {
-                //METODO INVIARISPOSTA
-                inviaRisposta(out, 500, "Internal Server Error", "text/plain; charset=utf-8", "Errore durante la lettura del file.");
+                inviaRisposta(out, 500, "Internal Server Error",
+                    "text/plain; charset=utf-8",
+                    "Errore durante la lettura del file.");
                 return;
             }
 
-            //CONVERSIONE DEI BYTE IN TESTO:
-            String contenuto = new String(dati, StandardCharsets.UTF_8);
+            // CONVERSIONE DEI BYTE IN TESTO
+            String contenuto = new String(
+                dati, StandardCharsets.UTF_8
+            );
 
-            //INVIO DELLA RISPOSTA CORRETTA:
+            // INVIO DELLA RISPOSTA CORRETTA
             inviaRisposta(out, 200, "OK", tipo, contenuto);
-            
 
         } finally {
 
@@ -179,26 +319,28 @@ public class ServerArchivio {
         }
     }
 
-    //INVIO DELLA RISPOSTA COMPLETA
+    // INVIO DELLA RISPOSTA COMPLETA
     public static void inviaRisposta(
         PrintWriter out,
         int codice,
         String frase,
-        String tipo, 
+        String tipo,
         String contenuto
     ) {
 
-        //CALCOLO DELLA LUNG. IN BYTE
         byte[] dati = contenuto.getBytes(StandardCharsets.UTF_8);
 
-        //INVIO DELLO STATO E DELLE INTESTAZIONI
+        // INVIO DELLO STATO E DELLE INTESTAZIONI
         out.println(VERSIONE + " " + codice + " " + frase);
         out.println("Content-Type: " + tipo);
-        out.println("Content-Lenght " + dati.length);
+        out.println("Content-Length: " + dati.length);
         out.println();
 
-        //INVIO DEL CONTENUTO
+        // INVIO DEL CONTENUTO
         out.print(contenuto);
         out.flush();
+
+        // REGISTRO DEL SERVER
+        System.out.println(VERSIONE + " " + codice + " " + frase);
     }
 }
